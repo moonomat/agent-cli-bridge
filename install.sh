@@ -8,6 +8,8 @@
 #   2. Downloads the latest agent-cli-bridge release (two readable JS files)
 #      from github.com — the same files you can inspect on the Releases page.
 #   3. Writes an `agent-cli-bridge` launcher into ~/.local/bin.
+#   4. Adds ~/.local/bin to your PATH in your shell profile, if it's missing.
+#   5. Starts the bridge (AGENT_CLI_BRIDGE_NO_START=1 to only install).
 #
 # Uninstall: rm -rf ~/.agent-cli-bridge ~/.local/bin/agent-cli-bridge
 set -euo pipefail
@@ -68,6 +70,7 @@ if [ -z "$NODE_BIN" ]; then
   rm -rf "$INSTALL_DIR/node"
   mkdir -p "$INSTALL_DIR/node"
   tar -xzf "$tmp/$tarball" -C "$INSTALL_DIR/node" --strip-components=1
+  rm -rf "$tmp" # here too: the final exec skips the EXIT trap
   NODE_BIN="$INSTALL_DIR/node/bin/node"
   say "Node $("$NODE_BIN" -v) installed."
 fi
@@ -87,18 +90,16 @@ cat > "$BIN_DIR/agent-cli-bridge" << EOF
 exec "$NODE_BIN" "$INSTALL_DIR/agent-cli-bridge.mjs" "\$@"
 EOF
 chmod +x "$BIN_DIR/agent-cli-bridge"
-say "Launcher written to $BIN_DIR/agent-cli-bridge"
 
-say "Installed."
+# --- 4. PATH -----------------------------------------------------------------
+new_terminal=""
 case ":$PATH:" in
-  *":$BIN_DIR:"*)
-    say "Now start it:"
-    printf '\n    agent-cli-bridge\n\n'
-    ;;
+  *":$BIN_DIR:"*) ;;
   *)
     # ~/.local/bin is not on PATH (typical on macOS). Add it via the shell
     # profile — announced and idempotent — so future terminals find the
     # launcher (the same pattern bun/uv/cargo installers use).
+    new_terminal=" in a new terminal"
     case "${SHELL:-}" in
       */zsh) rc="$HOME/.zshrc" ;;
       */bash) rc="$HOME/.bashrc" ;;
@@ -110,8 +111,14 @@ case ":$PATH:" in
       printf '\n# Added by the agent-cli-bridge installer\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$rc"
       say "Added ~/.local/bin to your PATH in $rc."
     fi
-    say "Now start it (in a NEW terminal — or in this one via $BIN_DIR/agent-cli-bridge):"
-    printf '\n    agent-cli-bridge\n\n'
     ;;
 esac
-say "It will print a pairing token — paste that into your app's bridge settings."
+
+# --- 5. Start it -------------------------------------------------------------
+# Not in scripted installs: there it would block.
+if [ -n "${AGENT_CLI_BRIDGE_NO_START:-}" ] || [ ! -t 1 ]; then
+  say "Installed. Start it$new_terminal with: agent-cli-bridge"
+  exit 0
+fi
+say "Installed. Starting it now — next time, start it$new_terminal with: agent-cli-bridge"
+exec "$BIN_DIR/agent-cli-bridge" < /dev/null

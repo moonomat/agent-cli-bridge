@@ -24,7 +24,7 @@ the [API](#api) below.
 `claude` once to sign in — and/or the
 [Codex CLI](https://github.com/openai/codex) — run `codex login`.
 
-**2. Install the bridge** — macOS / Linux:
+**2. Install and start the bridge** — macOS / Linux:
 
 ```bash
 curl -fsSL https://github.com/moonomat/agent-cli-bridge/releases/latest/download/install.sh | bash
@@ -36,20 +36,23 @@ Windows (PowerShell):
 irm https://github.com/moonomat/agent-cli-bridge/releases/latest/download/install.ps1 | iex
 ```
 
-**3. Start it:**
-
-```bash
-agent-cli-bridge
-```
+It starts right after the install and prints a pairing token:
 
 ```
 [agent-cli-bridge] listening on http://127.0.0.1:8787
 [agent-cli-bridge] engines: claude=ok codex=ok
-[agent-cli-bridge] Pairing token: q3km-7f2x-9dwp-4hrv
+
+  Copy this pairing token into your app's bridge settings:
+
+      q3km-7f2x-9dwp-4hrv
+
+  Keep this window open. Press Ctrl+C to stop the bridge.
 ```
 
-**4. Pair your app:** in the app's bridge settings, point at
+**3. Pair your app:** in the app's bridge settings, point at
 `http://127.0.0.1:8787` and paste the **pairing token**. Done.
+
+**Next time**, start it with `agent-cli-bridge`.
 
 ### About the installer
 
@@ -61,8 +64,11 @@ checksum-verified copy of the Node LTS runtime into `~/.agent-cli-bridge/`
 puts an `agent-cli-bridge` launcher on your PATH (if `~/.local/bin` isn't on
 your PATH yet — typical on macOS — it adds one `export PATH` line to your
 shell profile and says so; Windows: adds the install dir to your user PATH).
+Then it starts the bridge. To only install, set `AGENT_CLI_BRIDGE_NO_START=1`
+(`curl … | AGENT_CLI_BRIDGE_NO_START=1 bash`); it also doesn't start when the
+output isn't a terminal.
 
-To **update**, re-run the install one-liner. To **uninstall**, delete
+To **update**, stop the bridge and re-run the install one-liner. To **uninstall**, delete
 `~/.agent-cli-bridge` and `~/.local/bin/agent-cli-bridge` plus the PATH line
 it announced adding (Windows: `%USERPROFILE%\.agent-cli-bridge` and its
 user-PATH entry). `agent-cli-bridge
@@ -437,8 +443,9 @@ register the client's tools through the same blocking MCP proxy.
 
 ```
 src/
-  server.ts              # entry: options, engine probing, listen, token banner
+  server.ts              # entry: options, engine probing, listen
   config.ts              # flags/env -> BridgeOptions; pairing-token generation
+  startup.ts             # token banner, "already running" check
   app.ts                 # HTTP/SSE app: auth gate, CORS, body cap, routes
   conversation.ts        # engine-agnostic conversation manager: turns, reattach
                          #   buffers, pending tool results, idle sweeper, routing

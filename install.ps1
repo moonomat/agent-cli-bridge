@@ -8,9 +8,15 @@
 #      from github.com — the same files you can inspect on the Releases page.
 #   3. Writes an agent-cli-bridge.cmd launcher and adds the install dir to
 #      your *user* PATH.
+#   4. Starts the bridge ($env:AGENT_CLI_BRIDGE_NO_START = "1" to only install).
 #
 # Uninstall: remove %USERPROFILE%\.agent-cli-bridge and that PATH entry.
+
+# Own scope: `iex` runs this in the user's session, which should stay as it was.
+& {
 $ErrorActionPreference = "Stop"
+# The progress bar makes downloads many times slower in Windows PowerShell 5.
+$ProgressPreference = "SilentlyContinue"
 
 $Repo = if ($env:AGENT_CLI_BRIDGE_REPO) { $env:AGENT_CLI_BRIDGE_REPO } else { "moonomat/agent-cli-bridge" }
 $InstallDir = if ($env:AGENT_CLI_BRIDGE_HOME) { $env:AGENT_CLI_BRIDGE_HOME } else { Join-Path $env:USERPROFILE ".agent-cli-bridge" }
@@ -18,7 +24,8 @@ $ReleaseBase = "https://github.com/$Repo/releases/latest/download"
 $NodeDistBase = "https://nodejs.org/dist/latest-v22.x"
 
 function Say($msg) { Write-Host "[agent-cli-bridge] $msg" }
-function Fail($msg) { Write-Host "[agent-cli-bridge] ERROR: $msg" -ForegroundColor Red; exit 1 }
+# Not `exit`: with `iex` that closes the window before the error can be read.
+function Fail($msg) { throw "[agent-cli-bridge] ERROR: $msg" }
 
 # --- 1. Node >= 20: use the system one, or install a private runtime ---------
 $NodeBin = $null
@@ -77,16 +84,21 @@ Invoke-WebRequest -UseBasicParsing "$ReleaseBase/mcp-proxy-server.cjs" -OutFile 
 $launcher = Join-Path $InstallDir "agent-cli-bridge.cmd"
 $nodeCmd = if ($NodeBin -eq "node") { "node" } else { "`"$NodeBin`"" }
 Set-Content -Path $launcher -Value "@echo off`r`n$nodeCmd `"$InstallDir\agent-cli-bridge.mjs`" %*"
-Say "Launcher written to $launcher"
 
+$newTerminal = ""
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (($userPath -split ';') -notcontains $InstallDir) {
     [Environment]::SetEnvironmentVariable("Path", "$userPath;$InstallDir", "User")
-    Say "Added $InstallDir to your user PATH (open a NEW terminal to pick it up)."
+    Say "Added $InstallDir to your user PATH."
+    $newTerminal = " in a new terminal"
 }
 
-Say "Installed. Now start it (in a NEW terminal, so the PATH change is picked up):"
-Write-Host ""
-Write-Host "    agent-cli-bridge"
-Write-Host ""
-Say "It will print a pairing token - paste that into your app's bridge settings."
+# --- 4. Start it -------------------------------------------------------------
+# Not in scripted installs: there it would block.
+if ($env:AGENT_CLI_BRIDGE_NO_START -or [Console]::IsOutputRedirected) {
+    Say "Installed. Start it$newTerminal with: agent-cli-bridge"
+} else {
+    Say "Installed. Starting it now - next time, start it$newTerminal with: agent-cli-bridge"
+    & $launcher
+}
+}
